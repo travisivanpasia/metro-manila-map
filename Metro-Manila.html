@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Explore Metro Manila</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Source+Sans+3:wght@400;600&display=swap">
+  <style>
+:root {
+  --blue: #12355b;
+  --red: #c8372d;
+  --yellow: #f2b134;
+  --bg: #eef4f3;
+  --white: #ffffff;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Source Sans 3", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--blue);
+}
+h1, h2, nav { font-family: "Bricolage Grotesque", Arial, sans-serif; }
+
+nav {
+  background: var(--blue);
+  color: var(--white);
+  padding: 14px 24px;
+  font-size: 1.3rem;
+  border-bottom: 6px solid var(--yellow);
+}
+header { padding: 16px 24px; }
+header h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.5rem); }
+header p { margin: 6px 0 0; }
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+  padding: 0 24px 24px;
+}
+#map {
+  height: 75vh;
+  min-height: 450px;
+  border: 3px solid var(--blue);
+  border-radius: 12px;
+}
+aside { height: 75vh; min-height: 450px; overflow-y: auto; }
+
+label { font-weight: 600; }
+input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  font: inherit;
+  border: 2px solid var(--blue);
+  border-radius: 8px;
+}
+ul { list-style: none; padding: 0; }
+li button, #reset {
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  font: inherit;
+  text-align: left;
+  color: var(--blue);
+  background: var(--white);
+  border: 0;
+  border-left: 5px solid var(--yellow);
+  border-radius: 6px;
+  cursor: pointer;
+}
+li button:hover, #reset:hover { background: #fdf0cf; }
+li button.active { background: var(--blue); color: var(--white); border-left-color: var(--red); }
+
+#info { background: var(--white); padding: 16px; border-radius: 12px; margin-top: 8px; }
+#info h2 { margin: 8px 0; }
+#info img { width: 100%; height: 180px; object-fit: cover; border-radius: 8px; }
+#info-address { font-weight: 600; }
+
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; padding: 0 12px 12px; }
+  #map { height: 60vh; min-height: 320px; }
+  aside { height: auto; min-height: 0; }
+}
+body { background: linear-gradient(#b4e2f5, #4fb0df) fixed; }
+header { text-align: center; }
+header h1 { color: var(--white); font-size: clamp(2.8rem, 10vw, 7rem); line-height: 1.1; text-shadow: 0 3px 8px rgba(18, 53, 91, 0.3); }
+header p { font-size: 1.2rem; font-weight: 600; }
+#categories { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.pill { padding: 8px 22px; font: inherit; font-weight: 600; color: var(--white); background: rgba(18, 53, 91, 0.3); border: 2px solid var(--white); border-radius: 30px; cursor: pointer; }
+.pill:hover, .pill.active { background: var(--white); color: var(--blue); }
+#map { border: 16px solid #1d1d1f; border-radius: 36px; box-shadow: 0 0 0 5px #efe6c8, 0 18px 30px rgba(18, 53, 91, 0.35); }
+main { padding-top: 8px; }
+  </style>
+</head>
+<body>
+  <nav>Explore Metro Manila</nav>
+
+  <header>
+    <h1>Interactive Map</h1>
+    <p>Explore the tourist spots of Metro Manila</p>
+    <div id="categories">
+      <button type="button" class="pill active" data-category="All">All</button>
+      <button type="button" class="pill" data-category="Parks">Parks</button>
+      <button type="button" class="pill" data-category="Historic">Historic</button>
+      <button type="button" class="pill" data-category="Museums">Museums</button>
+      <button type="button" class="pill" data-category="Attractions">Attractions</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="map"></div>
+    <aside>
+      <label for="search">Search tourist spots</label>
+      <input type="search" id="search" placeholder="Example: museum">
+      <ul id="location-list"></ul>
+      <button type="button" id="reset">Show all places</button>
+
+      <section id="info" aria-live="polite">
+        <img id="info-image" alt="" hidden>
+        <h2 id="info-name">No place selected</h2>
+        <p id="info-description">Choose a destination to see its details.</p>
+        <p id="info-address"></p>
+      </section>
+    </aside>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script>
+const locations = [
+  {
+    name: "Rizal Park",
+    category: "Parks",
+    city: "Manila",
+    lat: 14.5826,
+    lng: 120.9797,
+    address: "Roxas Boulevard, Ermita, Manila",
+    description: "A historic park, also called Luneta, with the monument to national hero Jose Rizal.",
+    wiki: "Rizal Park"
+  },
+  {
+    name: "Intramuros",
+    category: "Historic",
+    city: "Manila",
+    lat: 14.5896,
+    lng: 120.9747,
+    address: "Intramuros, Manila",
+    description: "The old walled city from the Spanish colonial period, home to Fort Santiago and San Agustin Church.",
+    wiki: "Intramuros"
+  },
+  {
+    name: "National Museum of Fine Arts",
+    category: "Museums",
+    city: "Manila",
+    lat: 14.5869,
+    lng: 120.9812,
+    address: "Padre Burgos Avenue, Ermita, Manila",
+    description: "An art museum that displays works by Filipino artists, including Juan Luna's Spoliarium.",
+    wiki: "National Museum of Fine Arts (Manila)"
+  },
+  {
+    name: "Manila Ocean Park",
+    category: "Attractions",
+    city: "Manila",
+    lat: 14.5794,
+    lng: 120.9725,
+    address: "Behind Quirino Grandstand, Ermita, Manila",
+    description: "A marine theme park with an oceanarium, an underwater tunnel and animal attractions.",
+    wiki: "Manila Ocean Park"
+  },
+  {
+    name: "Quezon Memorial Circle",
+    category: "Parks",
+    city: "Quezon City",
+    lat: 14.6515,
+    lng: 121.0493,
+    address: "Elliptical Road, Diliman, Quezon City",
+    description: "A large park with a tall monument honoring President Manuel L. Quezon.",
+    wiki: "Quezon Memorial Circle"
+  }
+];
+
+let map;
+const markers = {};
+let selectedName = "";
+let selectedCategory = "All";
+
+function initializeMap() {
+  map = L.map("map");
+
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  locations.forEach(function (place) {
+    const marker = L.marker([place.lat, place.lng], { title: place.name });
+    marker.bindPopup("<strong>" + place.name + "</strong><br>" + place.city);
+    marker.addTo(map);
+
+    marker.on("click", function () {
+      selectLocation(place);
+    });
+
+    markers[place.name] = marker;
+  });
+
+  showAllMarkers();
+}
+
+function showAllMarkers() {
+  const points = locations.map(function (place) {
+    return [place.lat, place.lng];
+  });
+  map.fitBounds(points, { padding: [40, 40] });
+}
+
+function displayLocations(places) {
+  const list = document.getElementById("location-list");
+  list.innerHTML = "";
+
+  if (places.length === 0) {
+    list.innerHTML = "<li>No matching place. Try another name.</li>";
+    return;
+  }
+
+  places.forEach(function (place) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.textContent = place.name + " (" + place.city + ")";
+
+    if (place.name === selectedName) {
+      button.className = "active";
+    }
+
+    button.addEventListener("click", function () {
+      selectLocation(place);
+      if (window.innerWidth <= 800) {
+        document.getElementById("map").scrollIntoView({ behavior: "smooth" });
+      }
+    });
+
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+}
+
+function getMatches() {
+  const text = document.getElementById("search").value.trim().toLowerCase();
+  return locations.filter(function (place) {
+    const sameCategory = selectedCategory === "All" || place.category === selectedCategory;
+    return sameCategory && place.name.toLowerCase().includes(text);
+  });
+}
+
+function searchLocation() {
+  const matches = getMatches();
+  displayLocations(matches);
+
+  locations.forEach(function (place) {
+    if (matches.includes(place)) {
+      markers[place.name].addTo(map);
+    } else {
+      markers[place.name].remove();
+    }
+  });
+}
+
+function selectLocation(place) {
+  selectedName = place.name;
+  map.setView([place.lat, place.lng], 16);
+  markers[place.name].openPopup();
+  showLocationInfo(place);
+  displayLocations(getMatches());
+}
+
+function showLocationInfo(place) {
+  document.getElementById("info-name").textContent = place.name;
+  document.getElementById("info-description").textContent = place.description;
+  document.getElementById("info-address").textContent = "Address: " + place.address;
+  showLocationImage(place);
+}
+
+function showLocationImage(place) {
+  const image = document.getElementById("info-image");
+  image.hidden = true;
+
+  const url = "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+    encodeURIComponent(place.wiki);
+
+  fetch(url)
+    .then(function (response) {
+      return response.json();
+    })
+    .then(function (data) {
+      if (selectedName !== place.name || !data.thumbnail) {
+        return;
+      }
+      image.src = data.thumbnail.source;
+      image.alt = "Photo of " + place.name;
+      image.hidden = false;
+    })
+    .catch(function () {
+      console.log("The photo could not be loaded.");
+    });
+}
+
+function filterCategory(category) {
+  selectedCategory = category;
+  document.querySelectorAll(".pill").forEach(function (pill) {
+    pill.classList.toggle("active", pill.dataset.category === category);
+  });
+  map.closePopup();
+  searchLocation();
+
+  const points = getMatches().map(function (place) {
+    return [place.lat, place.lng];
+  });
+  if (points.length > 0) {
+    map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
+  }
+}
+
+function resetMap() {
+  document.getElementById("search").value = "";
+  filterCategory("All");
+  showAllMarkers();
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  initializeMap();
+  displayLocations(locations);
+
+  document.querySelectorAll(".pill").forEach(function (pill) {
+    pill.addEventListener("click", function () {
+      filterCategory(pill.dataset.category);
+    });
+  });
+
+  document.getElementById("search").addEventListener("input", searchLocation);
+
+  document.getElementById("reset").addEventListener("click", resetMap);
+});
+  </script>
+</body>
+</html>
